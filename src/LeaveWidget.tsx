@@ -2,15 +2,14 @@
  * Leave Request Widget Container
  * 
  * Architecture decisions:
- * - Top-level component matching the dashboard's "Widget A + Widget B" horizontal layout.
- * - State management moved here to act as a single source of truth (requests, modal open state).
- * - "Optimistic UI" approach: immediate feedback by appending a pending request to local state.
- * 
- * Future improvements:
- * - Replace local state simulation with actual API / react-query mutations.
- * - Make the days calculation strictly aware of weekends/holidays (currently a rough diff).
+ * - Top-level component matching the dashboard layout.
+ * - State management moved here to act as a single source of truth.
+ * - Optimistic UI updates with react-hot-toast notifications.
+ * - Accurate business days calculation using date-fns.
  */
 import { useState } from "react";
+import toast from "react-hot-toast";
+import { differenceInBusinessDays, parseISO } from "date-fns";
 import LeaveRequestList from "./LeaveRequestList";
 import LeaveBalanceCard from "./LeaveBalanceCard";
 import LeaveRequestModal from "./LeaveRequestModal";
@@ -24,24 +23,30 @@ export default function LeaveWidget() {
   const handleOpenModal = () => setModalOpen(true);
   const handleCloseModal = () => setModalOpen(false);
 
-  // Rough calculation for days duration based on MS diff. Real implementations use calendar libraries.
   const calculateDays = (start: string, end: string) => {
-    const diff = new Date(end).getTime() - new Date(start).getTime();
-    return Math.max(1, Math.ceil(diff / (1000 * 3600 * 24)) + 1);
+    // Adding 1 because differenceInBusinessDays doesn't count the start threshold fully
+    const bizDays = differenceInBusinessDays(parseISO(end), parseISO(start)) + 1;
+    return Math.max(1, bizDays);
   };
 
   const handleSubmitNewRequest = (
     req: Omit<LeaveRequest, "id" | "employeeName" | "status" | "days">
   ) => {
+    const bizDays = calculateDays(req.startDate, req.endDate);
+    
     const newRequest: LeaveRequest = {
       ...req,
       id: `lr-${Date.now()}`,
       employeeName: "Ravi Kumar", // Mock active user
       status: "Pending",
-      days: calculateDays(req.startDate, req.endDate),
+      days: bizDays,
     };
+    
     // Optimistic UI update
     setRequests((prev) => [...prev, newRequest]);
+    
+    // Success Toast
+    toast.success(`Leave request for ${bizDays} day(s) submitted successfully!`);
   };
 
   return (
